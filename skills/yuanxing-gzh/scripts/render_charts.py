@@ -4,7 +4,7 @@
 每个图表 HTML 的 <head> 里要有 <meta name="chart-size" content="1080x720">（宽固定 1080；高度脚本会自己量，写多少都行）。
 图里不放 logo、姓名、机构名、二维码；不用 AI 生图（会写错中文和数字）。
 """
-import glob, os, re, shutil, subprocess, sys, tempfile
+import glob, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -28,7 +28,7 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     d = os.path.join(os.path.abspath(sys.argv[1]), "charts")
-    files = sorted(glob.glob(os.path.join(d, "*.html")))
+    files = sorted(glob.glob(os.path.join(glob.escape(d), "*.html")))
     if not files:
         sys.exit("charts/ 下没有 .html 图表源文件")
     chrome = find_chrome()
@@ -51,14 +51,14 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             t = os.path.join(td, "m.html")
             open(t, "w", encoding="utf-8").write(src.replace("</body>", "<script>document.title='H='+Math.ceil(document.body.getBoundingClientRect().height)</script></body>"))
-            q = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--window-size=%d,800" % w, "--dump-dom", "file://" + t],
+            q = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--window-size=%d,800" % w, "--dump-dom", pathlib.Path(t).as_uri()],
                                capture_output=True, text=True, timeout=60)
         g = re.search(r"<title>H=(\d+)", q.stdout)
         if g:
             h = int(g.group(1)) + 90
         out = f[:-5] + ".png"
         r = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                            "--window-size=%d,%d" % (w, h), "--screenshot=" + out, "file://" + f],
+                            "--window-size=%d,%d" % (w, h), "--screenshot=" + out, pathlib.Path(f).as_uri()],
                            capture_output=True, text=True, timeout=90)
         if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(f) - 1:
             print("已出图：", out)

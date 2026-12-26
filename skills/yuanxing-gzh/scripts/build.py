@@ -6,6 +6,7 @@
 同名文件已存在时，旧版先收进 _历史版本/<时间>/
 """
 import html, os, re, shutil, struct, sys, time, zipfile
+from itertools import zip_longest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yxlib as L
 
@@ -61,7 +62,7 @@ def render(blocks, src_no, depth=0):
             o.append('<p style="%s">%s</p>' % (S["p"], inline(b["text"], src_no)))
         elif t in ("ul", "ol"):
             for k, it in enumerate(b["items"], 1):
-                mark = "•" if t == "ul" else "%d." % k
+                mark = "•" if t == "ul" else "%d." % (b["start"] + k - 1)
                 o.append('<p style="%spadding-left:1.1em;text-indent:-1.1em;">%s %s</p>'
                          % (S["li"], mark, inline(it, src_no)))
         elif t == "box":
@@ -90,7 +91,7 @@ def render(blocks, src_no, depth=0):
             else:  # 手机端过宽：一行一张卡片
                 for r in data:
                     body = "".join('<p style="%s"><span style="color:%s;">%s：</span>%s</p>' % (S["cardp"], SUB, inline(h, src_no), inline(c, src_no))
-                                   for h, c in zip(head[1:], r[1:]))
+                                   for h, c in zip_longest(head[1:], r[1:], fillvalue=""))
                     o.append('<section style="%s"><p style="%s">%s</p>%s</section>' % (S["card"], S["cardh"], inline(r[0], src_no), body))
     return "\n".join(o)
 
@@ -177,16 +178,30 @@ def build_html(meta, blocks, body, sources):
 
 
 # ---------- Word（最小 OOXML，0 表格） ----------
-def emu_size(path, max_w=5400000):
+def emu_size(path, max_w=5400000, max_h=8000000):
+    """图在 Word 里的宽高：PNG、JPEG；太宽或太高（版心约 24.6 厘米）等比缩小"""
     w = h = None
-    with open(path, "rb") as f:
-        d = f.read(32)
-        if d[:8] == b"\x89PNG\r\n\x1a\n":
-            w, h = struct.unpack(">II", d[16:24])
-    if not w:
+    d = open(path, "rb").read()
+    if d[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", d[16:24])
+    elif d[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(d) and d[i] == 0xFF:
+            if d[i + 1] == 0xFF:
+                i += 1
+                continue
+            if 0xC0 <= d[i + 1] <= 0xCF and d[i + 1] not in (0xC4, 0xC8, 0xCC):
+                h, w = struct.unpack(">HH", d[i + 5:i + 9])
+                break
+            i += 2 + struct.unpack(">H", d[i + 2:i + 4])[0]
+    if not w or not h:
         return None
-    cx = min(max_w, w * 9525)
-    return cx, int(cx * h / w)
+    k = min(1, max_w / (w * 9525), max_h / (h * 9525))
+    return int(w * 9525 * k), int(h * 9525 * k)
+
+
+def ext(path):
+    return ".jpg" if open(path, "rb").read(2) == b"\xff\xd8" else ".png"
 
 
 def x(t):
@@ -234,7 +249,7 @@ def docx_blocks(blocks, src_no, media, base, ind=0):
             o.append(para(runs(b["text"], src_no), indent=ind))
         elif t in ("ul", "ol"):
             for k, it in enumerate(b["items"], 1):
-                mark = "• " if t == "ul" else "%d. " % k
+                mark = "• " if t == "ul" else "%d. " % (b["start"] + k - 1)
                 o.append(para(runs(mark + it, src_no), after=60, indent=ind + 360, hanging=360))
         elif t in ("box", "case"):
             title = ((b["icon"] + " ") if b.get("icon") else "") + b["title"]
@@ -248,8 +263,8 @@ def docx_blocks(blocks, src_no, media, base, ind=0):
             if b["title"]:
                 o.append(para(runs(b["title"], src_no, True, "0F4C81"), 160, 80, keep=True))
             for r in rows[1:]:
-                rest = "；".join("%s：%s" % (h, c) for h, c in zip(rows[0][1:], r[1:]))
-                o.append(para(runs("**%s**　%s" % (r[0], rest), src_no), after=60, indent=ind + 360, hanging=360))
+                rest = "；".join("%s：%s" % (h, c) if h else c for h, c in zip_longest(rows[0][1:], r[1:], fillvalue=""))
+                o.append(para(runs(r[0], src_no, True) + runs("　" + rest, src_no), after=60, indent=ind + 360, hanging=360))
         elif t == "img":
             pth = os.path.join(base, b["src"])
             sz = emu_size(pth) if os.path.exists(pth) else None
@@ -286,11 +301,11 @@ def build_docx(meta, blocks, body, sources, src_no, out, base):
               '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="楷体" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/>'
               '</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="a"><w:name w:val="Normal"/></w:style></w:styles>')
     rels = ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>']
-    for n, _ in enumerate(media, 1):
-        rels.append('<Relationship Id="rImg%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image%d.png"/>' % (n, n))
+    for n, pth in enumerate(media, 1):
+        rels.append('<Relationship Id="rImg%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image%d%s"/>' % (n, n, ext(pth)))
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>'
                    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
                    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -299,7 +314,14 @@ def build_docx(meta, blocks, body, sources, src_no, out, base):
         z.writestr("word/styles.xml", styles)
         z.writestr("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">%s</Relationships>' % "".join(rels))
         for n, pth in enumerate(media, 1):
-            z.write(pth, "word/media/image%d.png" % n)
+            z.write(pth, "word/media/image%d%s" % (n, ext(pth)))
+
+
+def side_files(meta, sources, src_no, body):
+    return {
+        "04-内容摘要.md": "# 内容摘要（100–150 字）\n\n%s\n" % meta.get("summary", ""),
+        "05-传播文案.md": "# 传播文案\n\n## 朋友圈转发文案\n\n%s\n\n## 封面文字方案\n\n%s\n" % (meta.get("moments", ""), meta.get("cover", "")),
+        "08-来源清单.md": source_list_md(meta, sources, src_no, body)}
 
 
 _STAMP = time.strftime("%Y%m%d-%H%M%S")
@@ -331,15 +353,15 @@ def main():
         '<body style="margin:0;background:#EDEDED;"><div style="max-width:375px;margin:0 auto;background:#fff;padding:20px 16px 40px 16px;">'
         '<h1 style="font-size:22px;line-height:1.4;margin:0 0 20px 0;color:#111;">%s</h1>%s</div></body></html>' % (title, title, frag))
     build_docx(meta, blocks, body, sources, src_no, out_docx, base)
-    side = {
-        "04-内容摘要.md": "# 内容摘要（100–150 字）\n\n%s\n" % meta.get("summary", ""),
-        "05-传播文案.md": "# 传播文案\n\n## 朋友圈转发文案\n\n%s\n\n## 封面文字方案\n\n%s\n" % (meta.get("moments", ""), meta.get("cover", "")),
-        "08-来源清单.md": source_list_md(meta, sources, src_no, body)}
-    for n, txt in side.items():
+    for n, txt in side_files(meta, sources, src_no, body).items():
         backup(os.path.join(base, n))
         open(os.path.join(base, n), "w", encoding="utf-8").write(txt)
     print("已生成：\n  %s\n  %s\n  %s（本地预览，不交付）" % (out_html, out_docx, out_prev))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except L.Bad as e:
+        print("没生成：%s" % e, file=sys.stderr)
+        sys.exit(2)

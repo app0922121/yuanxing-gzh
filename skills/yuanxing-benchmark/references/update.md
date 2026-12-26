@@ -9,7 +9,7 @@
 5. **写卡**：照 `lenses.md` 的格式：证据、角度、结构、招数、本号怎么用、不学。机制要写成「靠什么做到了什么」，不贴原文长段。
 6. **收录指纹**，以后能查搬运：
    ```bash
-   python3 scripts/copycheck.py add <账号名> <正文1.txt> [正文2.txt …]
+   python3 <本 skill 目录>/scripts/copycheck.py add <账号名> <正文1.txt> [正文2.txt …]
    ```
    指纹是单向散列，不含原文，可以随 skill 一起走。原文留在本机，不放进 skill。
 7. 卡片数量守住 5–6 张。新卡和旧卡切法重复的，合并或替换。
