@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 宽固定 1080；高按内容改，改完跑 render_charts.py 看图，底部留白或被裁就调这个数 -->
+<meta name="chart-size" content="1080x760">
+<style>
+  /* 字号下限 34px：图宽 1080 在手机上缩到约三分之一，再小就看不清（check.py G01 会报错）。一律竖排单列。 */
+  /* 图表只用三种颜色：主色 #0F4C81、风险色 #B5442E、灰阶。不加第四种。 */
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1080px;background:#fff;color:#333;font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;padding:56px 60px}
+  h1{font-size:54px;line-height:1.35;color:#0F4C81;font-weight:700}            /* 图表标题直接写结论 */
+  .sub{font-size:36px;color:#666;margin:12px 0 36px}
+  .note{font-size:34px;color:#888;margin-top:32px;line-height:1.6}           /* 口径、单位、来源、是否示意 */
+  /* ① 流程 / 时间轴 */
+  .flow{display:flex;flex-direction:column;gap:18px}
+  .step{flex:1;background:#F2F6FA;border-top:6px solid #0F4C81;border-radius:8px;padding:22px 18px}
+  .step b{display:block;font-size:40px;color:#0F4C81;margin-bottom:8px}
+  .step span{font-size:36px;line-height:1.5}
+  .step.risk{border-top-color:#B5442E}.step.risk b{color:#B5442E}
+  /* ② 横向条形图：宽度用百分比，数值写在条尾 */
+  .bar{display:flex;align-items:center;margin:0 0 28px;font-size:38px}
+  .bar .lab{width:360px;flex:none}
+  .bar .track{flex:1;background:#EEF1F4;height:56px;border-radius:4px;position:relative}
+  .bar .fill{background:#0F4C81;height:56px;border-radius:4px}
+  .bar .val{width:200px;flex:none;text-align:right;font-weight:700;color:#0F4C81}
+  /* ③ 判断路径 */
+  .q{background:#0F4C81;color:#fff;border-radius:8px;padding:24px 28px;font-size:40px;margin-bottom:10px}
+  .ans{display:flex;flex-direction:column;gap:14px;margin-bottom:22px}
+  .ans div{flex:1;border:2px solid #D9E2EC;border-radius:8px;padding:20px 24px;font-size:38px;line-height:1.5}
+  .ans div b{color:#0F4C81}.ans div.risk b{color:#B5442E}
+  /* ④ 风险分级：三行，不用矩阵散点 */
+  .lvl{display:flex;margin-bottom:14px;border-radius:8px;overflow:hidden;border:2px solid #D9E2EC}
+  .lvl .tag{width:150px;flex:none;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:700;color:#fff;background:#0F4C81}
+  .lvl.high .tag{background:#B5442E}.lvl.low .tag{background:#8A97A6}
+  .lvl .txt{padding:20px 24px;font-size:36px;line-height:1.55}
+</style>
+</head>
+<body>
+<h1>标题写结论：例如「上市前股东的赎回权，递表前已终止」</h1>
+<p class="sub">副题写对象和时点：例如「XX 公司申请版本，2026年12月披露」</p>
+
+<!-- 四种版式任选其一，删掉其余三种 -->
+<div class="flow">
+  <div class="step"><b>① 阶段名</b><span>这一阶段发生什么</span></div>
+  <div class="step"><b>② 阶段名</b><span>…</span></div>
+  <div class="step risk"><b>③ 需留意</b><span>…</span></div>
+</div>
+
+<div class="bar"><span class="lab">情景一</span><div class="track"><div class="fill" style="width:62%"></div></div><span class="val">2,900 万元</span></div>
+
+<div class="q">问题一：是否……？</div>
+<div class="ans"><div><b>是 →</b> 结论或下一步</div><div class="risk"><b>否 →</b> 需要补什么</div></div>
+
+<div class="lvl high"><div class="tag">优先</div><div class="txt">事项：谁、在什么时间、检查什么资料</div></div>
+<div class="lvl"><div class="tag">跟进</div><div class="txt">…</div></div>
+<div class="lvl low"><div class="tag">观察</div><div class="txt">…</div></div>
+
+<!-- 口径、来源写进正文图说；图内 note 只留一行，示意图必须写「示意，不代表任何个案」 -->
+<p class="note">示意，不代表任何个案</p>
+</body>
+</html>
