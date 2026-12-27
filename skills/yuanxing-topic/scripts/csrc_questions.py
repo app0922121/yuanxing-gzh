@@ -39,7 +39,7 @@ NUM = re.compile(r"^([一二三四五六七八九十]+、|[（(]?\d+[）).、．
 def split(lines):
     """→ (公示写明的家数, [(公司, [问题…])…])。公司名＝短、没有句末标点、下一段是「请…」或编号问题"""
     # 公司名常粘在上一段末尾，用换行、全角空格或连续空格隔开
-    L = [x.strip() for l in lines for x in re.split(r"\n|\u3000+|[ \u00a0]{2,}", re.sub(r"[\u200e\u200f\t•]", "", l)) if x.strip()]
+    L = [x.strip() for l in lines for x in re.split(r"\n|\u3000+|[ \u00a0]{2,}", re.sub(r"[\u200b-\u200f\u2060\ufeff\t•]", "", l)) if x.strip()]
     m = re.search(r"对\s*(\d+)\s*家", "".join(L[:8]))
     out = []
     for i, l in enumerate(L):
@@ -115,6 +115,10 @@ def main():
         with open(f, "w") as h:
             h.write("\n".join(lines) + "\n")
         print("\n".join(lines[:None if a.company else 10]) + ("\n……只列最近 10 条，全部在 %s" % f if len(lines) > 10 and not a.company else ""))
+        if a.company and not hit:
+            print("这 %d 周的公示里没找到「%s」。可能用了别的简称，也可能公示更早，不能写成「没被问过」" % (a.weeks, a.company))
+        elif a.find:
+            print("\n（只数到写着这几个字的。换个说法就漏，下结论前把同义写法用 | 连上再数）")
         print("\n合计 %d 家公司、%d 条问题；全部 %d 家（%s 至 %s 公示，没取全 %d 期）" % (len({q["company"] for q in hit}), len(hit),
               len({q["company"] for q in Q}), min(q["date"] for q in Q), max(q["date"] for q in Q), sum("err" in r for r in rows)))
         return 0

@@ -27,6 +27,10 @@ class Split(unittest.TestCase):
         c, _ = self.names(["甲科技：", ASK, "一、请说明代持。    乙医药", ASK, "请说明外汇。\n\u3000丙动力（已备案，秘交转公开）", ASK, "请说明回购。"])
         self.assertEqual(c, ["甲科技", "乙医药", "丙动力"])
 
+    def test_invisible_chars(self):
+        c, _ = self.names(["\u200c甲科技", ASK, "请说明一。", "乙\ufeff医药", ASK, "请说明二。", "丙动力", ASK, "请说明三。"])
+        self.assertEqual(c, ["甲科技", "乙医药", "丙动力"])
+
     def test_broken_sentence_joined(self):
         _, o = self.names(["甲科技", ASK, "一、请说明历次增资的定", "价依据及合理性。", "乙医药", ASK, "请说明一。", "丙动力", ASK, "请说明二。"])
         self.assertEqual(o[0][1], ["一、请说明历次增资的定价依据及合理性。"])
@@ -75,6 +79,16 @@ class Signals(unittest.TestCase):
         m = open(os.path.join(d, "本周线索.md")).read()
         self.assertEqual(m.count("**未获取**"), 6)
 
+
+    def test_partial_gap_reaches_top(self):
+        d = tempfile.mkdtemp()
+        ok = lambda *a: ["- 有"]
+        with mock.patch.multiple(sg, rules=ok, consult=ok, hk_reg=ok, sfc=ok, csrc_news=ok, filings=lambda o: ["| 新上市 | 主板未获取全 |"]), \
+             mock.patch.object(sg.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="", stderr="")), \
+             mock.patch.object(sys, "argv", ["x", d]), contextlib.redirect_stdout(io.StringIO()):
+            open(os.path.join(d, "监管在问什么.md"), "w").write("# x\n\n- 内容\n")
+            self.assertEqual(sg.main(), 3)
+        self.assertRegex(open(os.path.join(d, "本周线索.md")).read().split("\n")[2], "近 4 周.*未获取")
 
 class Cards(unittest.TestCase):
     def run_(self, s, *a):

@@ -141,6 +141,9 @@ def main():
             except Exception as e:
                 res[k] = ["**未获取**：%s。这不等于没有新变化，请手工打开看。" % e]; bad.append(k)
         r = ask.result()
+    for k, v in res.items():  # 递表那一路自己写了「未获取」的，也要报到文首
+        if k not in bad and any("未获取" in l and "美股" not in l for l in v):
+            bad.append(k.split("（")[0] + "（有几项未获取，见该节）")
     p = os.path.join(a.out, "监管在问什么.md")
     if r.returncode in (0, 3) and os.path.exists(p):
         with open(p) as h:
